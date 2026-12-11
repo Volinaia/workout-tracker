@@ -1,0 +1,596 @@
+/*
+  app.js — «мозг» приложения.
+
+  Что здесь происходит, по шагам:
+    1. НАСТРОЙКИ     — список типов тренировок и их цвета.
+    2. СОСТОЯНИЕ     — данные, которые приложение «помнит», пока открыто.
+    3. ХРАНИЛИЩЕ     — сохранение тренировок в памяти телефона (localStorage).
+    4. ДАТЫ          — вспомогательные функции для работы с датами.
+    5. ОТРИСОВКА     — функции, которые строят календарь, статистику, список.
+    6. ФОРМА         — окно «Новая тренировка».
+    7. СОБЫТИЯ       — что происходит при нажатиях на кнопки.
+    8. ЗАПУСК        — первый вызов, когда страница открылась.
+
+  Главная идея всего приложения:
+    данные (массив workouts) → функция render() → то, что видно на экране.
+  Когда что-то меняется (добавили, удалили, переключили месяц), мы меняем данные
+  и заново вызываем render(). Экран всегда показывает то, что лежит в данных.
+  Так устроены и большие фреймворки (React, Vue), только там это делается автоматически.
+*/
+
+
+/* =====================================================================
+   1. НАСТРОЙКИ
+   ===================================================================== */
+
+/*
+  Типы тренировок. Хочешь добавить новый (например, «Растяжка»)?
+  Просто допиши строку в этот список, больше ничего менять не нужно:
+  кнопка в форме, точка в календаре и легенда появятся сами.
+
+  id    — короткое имя латиницей. Оно сохраняется в данных, поэтому
+          после того как начнёшь записывать тренировки, id лучше не менять.
+  name  — то, что видно на экране; можно менять когда угодно.
+  color — цвет точки и плашки.
+
+  const — переменная, которую нельзя перезаписать целиком.
+  Используем const везде, где значение не должно меняться: это защита от случайных ошибок.
+*/
+const TYPES = [
+    { id: 'upper',  name: 'Верх',   color: '#7b6ce0' },
+    { id: 'lower',  name: 'Низ',    color: '#2b8fd6' }, // был зелёный — сливался с новым зелёным оформлением, стал синим
+    { id: 'abs',    name: 'Пресс',  color: '#d8662f' },
+    { id: 'cardio', name: 'Кардио', color: '#d4537e' },
+    { id: 'pilates', name: 'Пилатес', color: '#d8662f' },
+];
+
+/*
+  Ключ, под которым данные лежат в памяти браузера.
+  Это как имя файла: по нему мы их сохраняем и потом находим.
+  Цифра 1 в конце — версия. Если когда-нибудь сильно поменяем формат данных,
+  сделаем v2 и сможем отличить старые данные от новых.
+*/
+const STORAGE_KEY = 'workout-tracker.v1';
+
+const MONTHS = [
+    'Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь',
+    'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь',
+];
+
+/* Миллисекунд в одних сутках: 24 часа × 60 минут × 60 секунд × 1000 мс.
+   Нужно для подсчёта «сколько дней прошло». */
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+
+/* =====================================================================
+   2. СОСТОЯНИЕ
+   let — переменная, которую можно менять (в отличие от const).
+   ===================================================================== */
+
+/*
+  Все тренировки. Каждая запись выглядит так:
+  {
+      id: '1733650000000-k3j9',     — уникальный номер, чтобы можно было удалить именно эту
+      date: '2026-12-08',           — дата в формате ГГГГ-ММ-ДД
+      types: ['upper', 'abs'],      — что тренировала (id из TYPES)
+      note: 'Отжимания 3×15',       — заметка
+      createdAt: 1733650000000      — когда запись создана (на будущее, например для сортировки)
+  }
+*/
+let workouts = loadWorkouts();
+
+const today = new Date();
+
+/* Какой месяц сейчас показан в календаре. Месяцы в JavaScript считаются с 0:
+   январь = 0, декабрь = 11. Это частая ловушка, будь внимательна! */
+let viewYear = today.getFullYear();
+let viewMonth = today.getMonth();
+
+/* Какой день выбран (по нему показываем список записей). По умолчанию — сегодня. */
+let selectedDate = toDateKey(today);
+
+
+/* =====================================================================
+   3. ХРАНИЛИЩЕ (localStorage)
+
+   localStorage — маленькое хранилище внутри браузера. Данные остаются
+   после закрытия приложения и перезагрузки телефона.
+   Важно: хранит только СТРОКИ. Поэтому массив мы превращаем в строку
+   (JSON.stringify) при сохранении и обратно (JSON.parse) при загрузке.
+   ===================================================================== */
+
+function loadWorkouts() {
+    /*
+      try/catch — «попробуй, а если сломается — не падай».
+      Сломаться может, например, в режиме инкогнито (хранилище запрещено)
+      или если данные испортились. Без try/catch всё приложение
+      перестало бы работать из-за одной ошибки.
+    */
+    try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        // Если ничего не сохранено (первый запуск) — getItem вернёт null, начинаем с пустого списка
+        return saved ? JSON.parse(saved) : [];
+    } catch (error) {
+        console.error('Не удалось загрузить тренировки:', error);
+        return [];
+    }
+}
+
+function saveWorkouts() {
+    try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(workouts));
+    } catch (error) {
+        console.error('Не удалось сохранить тренировки:', error);
+        alert('Не получилось сохранить. Возможно, браузер запрещает хранить данные (режим инкогнито?).');
+    }
+}
+
+
+/* =====================================================================
+   4. ДАТЫ
+   ===================================================================== */
+
+/*
+  Превращает дату в строку '2026-12-08'.
+
+  Почему не date.toISOString()? Потому что toISOString переводит время в UTC (Гринвич).
+  Если ты записала тренировку в 01:00 ночи по Москве, в UTC это ещё вчера,
+  и тренировка «уехала» бы на прошлый день. Поэтому собираем строку вручную
+  из местного года, месяца и дня.
+
+  padStart(2, '0') — дописывает ноль слева: 8 → '08'. Так строки удобно сравнивать и сортировать.
+*/
+function toDateKey(date) {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0'); // +1, потому что месяцы с нуля
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`; // обратные кавычки `...` позволяют вставлять переменные через ${}
+}
+
+/* Обратное действие: из '2026-12-08' делает объект Date (в полночь по местному времени). */
+function fromDateKey(key) {
+    const [year, month, day] = key.split('-').map(Number);
+    return new Date(year, month - 1, day);
+}
+
+/* Сколько полных дней между двумя датами-строками. Math.round защищает от перехода
+   на летнее/зимнее время, когда в сутках бывает 23 или 25 часов. */
+function daysBetween(fromKey, toKey) {
+    return Math.round((fromDateKey(toKey) - fromDateKey(fromKey)) / DAY_MS);
+}
+
+/* Красивый заголовок дня: «Вторник, 8 декабря». Браузер сам знает русские названия. */
+function formatDayTitle(key) {
+    const text = fromDateKey(key).toLocaleDateString('ru-RU', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+    });
+    // Делаем первую букву заглавной: «вторник» → «Вторник»
+    return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/* Найти тип по id, например 'abs' → { id: 'abs', name: 'Пресс', ... } */
+function getType(id) {
+    return TYPES.find((type) => type.id === id);
+}
+
+
+/* =====================================================================
+   5. ОТРИСОВКА
+
+   document.getElementById('...') — найти элемент страницы по его id из index.html.
+   Находим их один раз здесь и дальше пользуемся.
+   ===================================================================== */
+
+const calendarEl = document.getElementById('calendar');
+const monthTitleEl = document.getElementById('monthTitle');
+const legendEl = document.getElementById('legend');
+const entriesEl = document.getElementById('entries');
+const dayTitleEl = document.getElementById('dayTitle');
+
+/* Главная функция: перерисовать всё. Вызываем после любого изменения. */
+function render() {
+    renderCalendar();
+    renderStats();
+    renderDayEntries();
+}
+
+/*
+  Собирает «словарь» дата → какие типы тренировок были в этот день.
+  Например: { '2026-12-08': Set{'upper','abs'}, '2026-12-09': Set{'lower'} }
+
+  Set — это набор без повторов. Если в один день две записи с «Верхом»,
+  точка «Верх» всё равно должна быть одна — Set сам уберёт дубль.
+*/
+function groupByDate() {
+    const byDate = {};
+    for (const workout of workouts) {
+        if (!byDate[workout.date]) {
+            byDate[workout.date] = new Set();
+        }
+        for (const typeId of workout.types) {
+            byDate[workout.date].add(typeId);
+        }
+    }
+    return byDate;
+}
+
+function renderCalendar() {
+    monthTitleEl.textContent = `${MONTHS[viewMonth]} ${viewYear}`;
+
+    // Очищаем старый календарь перед тем, как нарисовать новый
+    calendarEl.innerHTML = '';
+
+    const byDate = groupByDate();
+    const todayKey = toDateKey(today);
+
+    /*
+      С какого дня недели начинается месяц?
+      getDay() возвращает 0 = воскресенье, 1 = понедельник ... 6 = суббота (американский порядок).
+      А у нас неделя начинается с понедельника. Формула (x + 6) % 7 сдвигает:
+      понедельник → 0, вторник → 1, ..., воскресенье → 6.
+      Это и есть количество пустых клеток перед 1-м числом.
+    */
+    const firstWeekday = (new Date(viewYear, viewMonth, 1).getDay() + 6) % 7;
+
+    /* Сколько дней в месяце. Хитрость: «нулевой» день следующего месяца = последний день текущего. */
+    const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+
+    // Пустые клетки
+    for (let i = 0; i < firstWeekday; i++) {
+        const empty = document.createElement('div');
+        empty.className = 'day day--empty';
+        calendarEl.appendChild(empty);
+    }
+
+    // Клетки с числами
+    for (let day = 1; day <= daysInMonth; day++) {
+        const key = toDateKey(new Date(viewYear, viewMonth, day));
+        const typesThatDay = byDate[key]; // Set или undefined, если тренировок не было
+
+        // createElement — создать новый элемент. Каждый день — кнопка, чтобы на него можно было нажать.
+        const cell = document.createElement('button');
+        cell.type = 'button';
+        cell.className = 'day';
+
+        // classList.add — добавить CSS-класс. Стили для этих классов описаны в style.css
+        if (typesThatDay) cell.classList.add('day--done');
+        if (key === todayKey) cell.classList.add('day--today');
+        if (key === selectedDate) cell.classList.add('day--selected');
+
+        const number = document.createElement('span');
+        number.textContent = day;
+        cell.appendChild(number);
+
+        // Цветные точки. Идём по TYPES (а не по Set), чтобы порядок точек всегда был одинаковым.
+        const dots = document.createElement('span');
+        dots.className = 'day__dots';
+        for (const type of TYPES) {
+            if (typesThatDay && typesThatDay.has(type.id)) {
+                const dot = document.createElement('span');
+                dot.className = 'dot';
+                // Передаём цвет в CSS-переменную --type-color (см. .dot в style.css)
+                dot.style.setProperty('--type-color', type.color);
+                dots.appendChild(dot);
+            }
+        }
+        cell.appendChild(dots);
+
+        // Подпись для экранного диктора: «8 декабря, Верх, Пресс»
+        const typeNames = TYPES.filter((t) => typesThatDay && typesThatDay.has(t.id)).map((t) => t.name);
+        cell.setAttribute('aria-label', [formatDayTitle(key), ...typeNames].join(', '));
+
+        // При нажатии — выбираем этот день и перерисовываем
+        cell.addEventListener('click', () => {
+            selectedDate = key;
+            render();
+        });
+
+        calendarEl.appendChild(cell);
+    }
+}
+
+/* Легенда «● Верх ● Низ ...». Рисуется один раз при запуске, т.к. типы не меняются. */
+function renderLegend() {
+    for (const type of TYPES) {
+        const item = document.createElement('span');
+        item.className = 'legend__item';
+
+        const dot = document.createElement('span');
+        dot.className = 'dot';
+        dot.style.setProperty('--type-color', type.color);
+
+        item.append(dot, type.name);
+        legendEl.appendChild(item);
+    }
+}
+
+function renderStats() {
+    const byDate = groupByDate();
+    const allDates = Object.keys(byDate); // все даты, когда были тренировки
+
+    /* --- Дней с тренировкой в показанном месяце ---
+       Все даты месяца начинаются одинаково, например '2026-12-'. Проверяем startsWith. */
+    const monthPrefix = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}-`;
+    const daysThisMonth = allDates.filter((date) => date.startsWith(monthPrefix)).length;
+    document.getElementById('statCount').textContent = daysThisMonth;
+
+    /* --- Серия: сколько дней подряд ты тренировалась до сегодняшнего дня ---
+       Если сегодня ещё не тренировалась, серия не обнуляется (день ещё не закончился),
+       поэтому начинаем считать со вчера. Идём назад по дням, пока находим тренировки. */
+    let streak = 0;
+    const cursor = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    if (!byDate[toDateKey(cursor)]) {
+        cursor.setDate(cursor.getDate() - 1); // шаг на день назад
+    }
+    while (byDate[toDateKey(cursor)]) {
+        streak++;
+        cursor.setDate(cursor.getDate() - 1);
+    }
+    document.getElementById('statStreak').textContent = streak;
+
+    /* --- Давно не тренировала ---
+       Для каждого типа ищем последнюю дату, когда он был, и считаем, сколько дней прошло.
+       Показываем тот тип, который был давнее всего (или ни разу). */
+    const todayKey = toDateKey(today);
+    let worst = null; // { name, days } — самый «заброшенный» тип
+
+    for (const type of TYPES) {
+        // Даты с этим типом, не позже сегодня (на случай, если записала тренировку на будущее)
+        const dates = allDates.filter((d) => byDate[d].has(type.id) && d <= todayKey);
+
+        // Даты в формате ГГГГ-ММ-ДД можно сравнивать как строки — поэтому sort() их правильно упорядочит
+        const lastDate = dates.sort().at(-1); // .at(-1) — последний элемент
+        const days = lastDate ? daysBetween(lastDate, todayKey) : Infinity; // Infinity = «ни разу»
+
+        if (!worst || days > worst.days) {
+            worst = { name: type.name, days };
+        }
+    }
+
+    let text;
+    if (worst.days === Infinity) {
+        text = `${worst.name} — ещё ни разу`;
+    } else if (worst.days === 0) {
+        text = 'Все группы — сегодня';
+    } else {
+        text = `${worst.name} — ${worst.days} ${pluralDays(worst.days)} назад`;
+    }
+    document.getElementById('statNeglected').textContent = text;
+}
+
+/*
+  Правильное окончание: 1 день, 2 дня, 5 дней, 11 дней, 21 день.
+  В русском языке это зависит от последней цифры, а 11–14 — исключение.
+*/
+function pluralDays(n) {
+    const lastTwo = n % 100;
+    const last = n % 10;
+    if (lastTwo >= 11 && lastTwo <= 14) return 'дней';
+    if (last === 1) return 'день';
+    if (last >= 2 && last <= 4) return 'дня';
+    return 'дней';
+}
+
+/* Список тренировок за выбранный день */
+function renderDayEntries() {
+    dayTitleEl.textContent = formatDayTitle(selectedDate);
+    entriesEl.innerHTML = '';
+
+    // filter — оставить только записи выбранного дня
+    const dayWorkouts = workouts.filter((w) => w.date === selectedDate);
+
+    if (dayWorkouts.length === 0) {
+        const empty = document.createElement('li');
+        empty.className = 'entries__empty';
+        empty.textContent = 'В этот день тренировок нет';
+        entriesEl.appendChild(empty);
+        return; // дальше делать нечего — выходим из функции
+    }
+
+    for (const workout of dayWorkouts) {
+        const li = document.createElement('li');
+        li.className = 'entry';
+
+        const content = document.createElement('div');
+
+        for (const typeId of workout.types) {
+            const type = getType(typeId);
+            if (!type) continue; // если тип удалили из TYPES — просто пропускаем
+            const tag = document.createElement('span');
+            tag.className = 'tag';
+            tag.textContent = type.name;
+            tag.style.setProperty('--type-color', type.color);
+            content.appendChild(tag);
+        }
+
+        if (workout.note) {
+            const note = document.createElement('p');
+            note.className = 'entry__note';
+            /*
+              ВАЖНО: textContent, а не innerHTML.
+              textContent вставляет текст как есть. innerHTML воспринял бы текст как HTML-код,
+              и если в заметке случайно окажется что-то вроде <script>, оно бы выполнилось.
+              Правило: всё, что ввёл пользователь, вставляем только через textContent.
+            */
+            note.textContent = workout.note;
+            content.appendChild(note);
+        }
+
+        const deleteBtn = document.createElement('button');
+        deleteBtn.type = 'button';
+        deleteBtn.className = 'entry__delete';
+        deleteBtn.textContent = 'Удалить';
+        deleteBtn.addEventListener('click', () => deleteWorkout(workout.id));
+
+        li.append(content, deleteBtn);
+        entriesEl.appendChild(li);
+    }
+}
+
+
+/* =====================================================================
+   6. ФОРМА «НОВАЯ ТРЕНИРОВКА»
+   ===================================================================== */
+
+const addDialog = document.getElementById('addDialog');
+const addForm = document.getElementById('addForm');
+const dateInput = document.getElementById('dateInput');
+const noteInput = document.getElementById('noteInput');
+const typeChipsEl = document.getElementById('typeChips');
+const typeErrorEl = document.getElementById('typeError');
+
+/* Какие типы сейчас выбраны в форме */
+let chosenTypes = new Set();
+
+/* Создаём кнопки-чипы для каждого типа (один раз при запуске) */
+function renderTypeChips() {
+    for (const type of TYPES) {
+        const chip = document.createElement('button');
+        chip.type = 'button'; // чтобы нажатие на чип НЕ отправляло форму
+        chip.className = 'chip';
+        chip.textContent = type.name;
+        chip.dataset.typeId = type.id; // data-type-id="upper" — запоминаем, какой это тип
+        chip.style.setProperty('--type-color', type.color);
+        chip.setAttribute('aria-pressed', 'false');
+
+        // Нажатие переключает выбор: был выбран → снимаем, не был → выбираем
+        chip.addEventListener('click', () => {
+            if (chosenTypes.has(type.id)) {
+                chosenTypes.delete(type.id);
+            } else {
+                chosenTypes.add(type.id);
+            }
+            chip.setAttribute('aria-pressed', String(chosenTypes.has(type.id)));
+            typeErrorEl.hidden = true; // убираем ошибку, как только что-то выбрали
+        });
+
+        typeChipsEl.appendChild(chip);
+    }
+}
+
+function openAddDialog() {
+    // Сбрасываем форму: пустая заметка, ничего не выбрано
+    chosenTypes = new Set();
+    noteInput.value = '';
+    typeErrorEl.hidden = true;
+    for (const chip of typeChipsEl.children) {
+        chip.setAttribute('aria-pressed', 'false');
+    }
+
+    // Дата по умолчанию — тот день, что выбран в календаре (обычно сегодня)
+    dateInput.value = selectedDate;
+
+    // showModal() — показать окно поверх страницы с затемнением фона
+    addDialog.showModal();
+}
+
+/* Срабатывает, когда нажали «Сохранить» */
+function handleSubmit(event) {
+    // Проверка: должен быть выбран хотя бы один тип
+    if (chosenTypes.size === 0) {
+        /*
+          preventDefault() — «отменить стандартное действие».
+          Стандартное действие этой формы — закрыть окно. Нам нужно, чтобы окно осталось
+          открытым и ты увидела сообщение об ошибке.
+        */
+        event.preventDefault();
+        typeErrorEl.hidden = false;
+        return;
+    }
+
+    const newWorkout = {
+        /*
+          Уникальный id: текущее время в миллисекундах + несколько случайных символов.
+          Случайная часть нужна на случай, если две записи создадутся в одну и ту же миллисекунду.
+          (Есть готовая функция crypto.randomUUID(), но она работает только на https,
+          а при проверке на телефоне по Wi-Fi у нас http — поэтому делаем сами.)
+        */
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        date: dateInput.value,
+        // Берём выбранные типы в том же порядке, что и в TYPES (а не в порядке нажатия), — так аккуратнее
+        types: TYPES.map((t) => t.id).filter((id) => chosenTypes.has(id)),
+        note: noteInput.value.trim(), // trim() убирает пробелы и пустые строки по краям
+        createdAt: Date.now(),
+    };
+
+    workouts.push(newWorkout); // добавляем в массив
+    saveWorkouts();            // сохраняем в память телефона
+
+    // Переходим к дню новой тренировки, чтобы сразу её увидеть (даже если дата в другом месяце)
+    selectedDate = newWorkout.date;
+    const date = fromDateKey(newWorkout.date);
+    viewYear = date.getFullYear();
+    viewMonth = date.getMonth();
+
+    render();
+    // Окно закроется само — это стандартное поведение формы с method="dialog"
+}
+
+function deleteWorkout(id) {
+    // confirm — стандартное окно «ОК / Отмена». Защита от случайного нажатия.
+    if (!confirm('Удалить эту запись?')) return;
+
+    // Оставляем все записи, КРОМЕ той, у которой такой id
+    workouts = workouts.filter((w) => w.id !== id);
+    saveWorkouts();
+    render();
+}
+
+
+/* =====================================================================
+   7. СОБЫТИЯ (что происходит при нажатиях)
+
+   addEventListener('click', функция) — «когда на элемент нажмут, вызови эту функцию».
+   ===================================================================== */
+
+document.getElementById('addBtn').addEventListener('click', openAddDialog);
+document.getElementById('cancelBtn').addEventListener('click', () => addDialog.close());
+addForm.addEventListener('submit', handleSubmit);
+
+/* Закрыть окно нажатием на затемнённый фон вокруг него.
+   Если нажали именно на сам <dialog> (а не на что-то внутри формы) — это клик по фону. */
+addDialog.addEventListener('click', (event) => {
+    if (event.target === addDialog) addDialog.close();
+});
+
+/* Переключение месяцев стрелками */
+document.getElementById('prevMonth').addEventListener('click', () => changeMonth(-1));
+document.getElementById('nextMonth').addEventListener('click', () => changeMonth(1));
+
+function changeMonth(step) {
+    viewMonth += step;
+    // Если ушли за декабрь — переходим на январь следующего года, и наоборот
+    if (viewMonth > 11) {
+        viewMonth = 0;
+        viewYear++;
+    } else if (viewMonth < 0) {
+        viewMonth = 11;
+        viewYear--;
+    }
+    render();
+}
+
+
+/* =====================================================================
+   8. ЗАПУСК
+   ===================================================================== */
+
+renderLegend();
+renderTypeChips();
+render();
+
+/*
+  Service worker — помощник, который работает в фоне и сохраняет файлы приложения
+  на телефоне. Благодаря ему приложение открывается даже без интернета.
+  Подробнее — в файле sw.js.
+
+  Работает только на https или на localhost. При проверке с телефона по Wi-Fi (http)
+  регистрация не пройдёт — это нормально, само приложение всё равно работает.
+*/
+if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').catch((error) => {
+        console.info('Офлайн-режим недоступен (нужен https):', error.message);
+    });
+}

@@ -1,0 +1,487 @@
+/*
+  style.css — внешний вид приложения.
+
+  Подход «mobile first» (сначала телефон): все стили написаны для узкого экрана.
+  Для компьютера в конце файла есть небольшая поправка, чтобы приложение
+  не растягивалось на весь широкий монитор.
+
+  Имена классов в стиле БЭМ: блок__элемент--модификатор.
+  Например: .stat (блок), .stat__label (его элемент), .stat--wide (вариант блока).
+  Так по имени класса сразу видно, к чему он относится.
+*/
+
+
+/* ===== 1. Переменные (цвета и размеры в одном месте) =====
+   :root — это корень страницы. Переменные, объявленные тут, доступны везде.
+   Используются так: color: var(--text);
+   Хотим поменять зелёный на другой — меняем ОДНУ строку, а не ищем по всему файлу. */
+/*
+  Тема «болото»: тёмно-зелёный оливковый фон всегда, независимо от темы телефона.
+  Раньше тут было две палитры (светлая и тёмная через @media (prefers-color-scheme: dark)).
+  Теперь одна, потому что болотный цвет сам по себе тёмный.
+  Хочешь, чтобы при светлой теме телефона приложение было светлым, — добавь после :root блок:
+
+    @media (prefers-color-scheme: light) {
+        :root {
+            color-scheme: light;
+            --bg: #eef3ef;
+            --surface: #ffffff;
+            ...и остальные цвета, которые нужно поменять
+        }
+    }
+
+  @media (prefers-color-scheme: light) значит «применить, только если на телефоне светлая тема».
+*/
+:root {
+    /* color-scheme: dark — говорим браузеру, что тема тёмная.
+       Тогда встроенные элементы (выбор даты, полосы прокрутки, поля ввода) тоже станут тёмными. */
+    color-scheme: dark;
+
+    --bg: #1c2618;           /* фон страницы — тёмное болото */
+    --surface: #2a3823;      /* фон карточек и календаря — болото чуть светлее, чтобы карточки отделялись от фона */
+    --text: #e8eddb;         /* основной текст — светлый, с тёплым травяным оттенком */
+    --text-muted: #aab595;   /* второстепенный текст — приглушённый оливковый */
+    --border: #3d4f33;       /* рамки — между цветом фона и карточек */
+    --accent: #a6bd6a;       /* главный цвет: светлый мох — хорошо виден на тёмном болоте */
+    --accent-text: #1c2618;  /* текст на главном цвете — тёмный (на светлом мху белый читался бы плохо) */
+    --danger: #ef8a7a;       /* ошибки и удаление — светлый красный, заметный на тёмном */
+    --today: #d3e09a;        /* рамка «сегодня» — светлее мха, чтобы отличалась от выбранного дня */
+
+    --radius: 14px;          /* скругление углов */
+    --gap: 12px;             /* стандартный отступ */
+}
+
+
+/* ===== 2. Базовые настройки ===== */
+
+/* box-sizing: border-box — ширина элемента включает padding и рамку.
+   Без этого width: 100% + padding вылезает за край экрана. Почти все проекты начинают с этой строки. */
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    /* system-ui — системный шрифт телефона: выглядит «родным» и не нужно ничего загружать */
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: 16px;
+    line-height: 1.5;
+    /* Снизу оставляем место, чтобы большая кнопка «+» не закрывала последние записи */
+    padding-bottom: 96px;
+}
+
+/* Кнопки и поля по умолчанию НЕ наследуют шрифт страницы — исправляем */
+button,
+input,
+textarea {
+    font: inherit;
+    color: inherit;
+}
+
+button {
+    cursor: pointer;
+    /* Убирает синюю вспышку при нажатии на Android */
+    -webkit-tap-highlight-color: transparent;
+}
+
+
+/* ===== 3. Шапка ===== */
+.header {
+    padding: 20px 16px 8px;
+    /* env(safe-area-inset-top) — отступ под «чёлку»/вырез камеры на телефонах.
+       max() выбирает большее из двух значений. */
+    padding-top: max(20px, env(safe-area-inset-top));
+}
+
+.header__title {
+    margin: 0 0 8px;
+    font-size: 24px;
+    font-weight: 600;
+}
+
+.month-nav {
+    display: flex;              /* flex — элементы в строку */
+    align-items: center;        /* по центру по вертикали */
+    justify-content: space-between; /* стрелки по краям, название посередине */
+}
+
+.month-nav__title {
+    font-size: 18px;
+    font-weight: 500;
+}
+
+/* Круглая кнопка со стрелкой */
+.icon-btn {
+    width: 44px;   /* 44px — минимальный удобный размер для нажатия пальцем */
+    height: 44px;
+    border: 1px solid var(--border);
+    border-radius: 50%; /* 50% делает квадрат кругом */
+    background: var(--surface);
+    font-size: 22px;
+    line-height: 1;
+}
+
+
+/* ===== 4. Основная часть и карточки ===== */
+.main {
+    padding: 8px 16px;
+    display: flex;
+    flex-direction: column; /* блоки друг под другом */
+    gap: var(--gap);
+}
+
+.card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px;
+}
+
+.card__title {
+    margin: 0 0 8px;
+    font-size: 16px;
+    font-weight: 600;
+}
+
+
+/* ===== 5. Календарь =====
+   grid — сетка. repeat(7, 1fr) = 7 одинаковых колонок, по колонке на день недели.
+   minmax(0, 1fr) вместо 1fr — чтобы длинный текст в ячейке не растягивал колонку. */
+.calendar {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 4px;
+}
+
+/* Строка «Пн Вт Ср...» */
+.calendar--head {
+    margin-bottom: 4px;
+    font-size: 12px;
+    color: var(--text-muted);
+    text-align: center;
+}
+
+/* Одна клетка-день */
+.day {
+    aspect-ratio: 1;  /* клетка всегда квадратная, какой бы ширины ни был экран */
+    border: 1px solid transparent;
+    border-radius: 10px;
+    background: transparent;
+    padding: 4px 2px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 14px;
+}
+
+/* Пустые клетки перед 1-м числом (если месяц начинается не с понедельника) */
+.day--empty {
+    visibility: hidden;
+}
+
+/* День, в который была тренировка, — слегка подсвечен */
+.day--done {
+    background: var(--bg);
+}
+
+/* Сегодня — обведено рамкой */
+.day--today {
+    border-color: var(--today);
+}
+
+/* Выбранный день (на который нажали) — залит главным цветом */
+.day--selected {
+    background: var(--accent);
+    color: var(--accent-text);
+}
+
+/* На выбранном (залитом) дне точки обводим светлым кольцом,
+   иначе фиолетовая точка «Верх» сливается с фиолетовым фоном.
+   box-shadow с нулевым размытием = аккуратная обводка, которая не меняет размер точки. */
+.day--selected .dot {
+    box-shadow: 0 0 0 1.5px var(--accent-text);
+}
+
+/* Цветные точки под числом — по одной на каждый тип тренировки */
+.day__dots {
+    display: flex;
+    gap: 2px;
+    flex-wrap: wrap;
+    justify-content: center;
+    min-height: 8px;
+}
+
+.dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    /* --type-color задаётся из JavaScript для каждой точки: у каждого типа свой цвет.
+       Это переменная CSS, которую можно поменять прямо у элемента. */
+    background: var(--type-color);
+}
+
+/* Легенда под календарём */
+.legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    margin-top: 10px;
+    font-size: 13px;
+    color: var(--text-muted);
+}
+
+.legend__item {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+
+/* ===== 6. Статистика ===== */
+.stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr; /* две колонки */
+    gap: var(--gap);
+}
+
+.stat {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px 12px;
+}
+
+/* Широкая карточка занимает обе колонки */
+.stat--wide {
+    grid-column: 1 / -1; /* от первой до последней линии сетки = вся ширина */
+}
+
+.stat__label {
+    font-size: 13px;
+    color: var(--text-muted);
+}
+
+.stat__value {
+    font-size: 26px;
+    font-weight: 600;
+}
+
+.stat__value--small {
+    font-size: 18px;
+}
+
+
+/* ===== 7. Список записей за день ===== */
+.entries {
+    list-style: none; /* убираем точки у списка */
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.entry {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px;
+    border-radius: 10px;
+    background: var(--bg);
+}
+
+.entry__note {
+    margin: 4px 0 0;
+    color: var(--text-muted);
+    font-size: 14px;
+    /* pre-wrap — сохраняет переносы строк, которые ты набрала в заметке */
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.entry__delete {
+    border: none;
+    background: none;
+    color: var(--danger);
+    font-size: 14px;
+    padding: 4px;
+    flex-shrink: 0; /* кнопка не сжимается, даже если заметка длинная */
+}
+
+.entries__empty {
+    color: var(--text-muted);
+    font-size: 14px;
+}
+
+/* Цветная «плашка» с названием типа (Верх, Низ...) */
+.tag {
+    display: inline-block;
+    padding: 1px 8px;
+    margin: 0 4px 2px 0;
+    border-radius: 999px; /* очень большое скругление = «таблетка» */
+    font-size: 13px;
+    font-weight: 500;
+    color: #fff;
+    background: var(--type-color);
+}
+
+
+/* ===== 8. Большая кнопка «+ Тренировка» ===== */
+.fab {
+    /* position: fixed — кнопка «приклеена» к экрану и не уезжает при прокрутке */
+    position: fixed;
+    left: 16px;
+    right: 16px;
+    /* Отступ снизу учитывает полоску жестов на iPhone/Android */
+    bottom: max(16px, env(safe-area-inset-bottom));
+    height: 56px;
+    border: none;
+    border-radius: var(--radius);
+    background: var(--accent);
+    color: var(--accent-text);
+    font-size: 18px;
+    font-weight: 600;
+}
+
+/* :active — пока палец нажимает кнопку. Небольшое уменьшение = ощущение нажатия */
+.fab:active,
+.btn:active,
+.chip:active {
+    transform: scale(0.97);
+}
+
+
+/* ===== 9. Окно добавления (dialog) =====
+   Делаем его «шторкой», которая выезжает снизу, — так привычнее на телефоне. */
+.sheet {
+    width: 100%;
+    max-width: 520px;
+    margin: auto auto 0; /* прижато к низу экрана */
+    border: none;
+    border-radius: 20px 20px 0 0; /* скруглены только верхние углы */
+    padding: 20px 16px max(20px, env(safe-area-inset-bottom));
+    background: var(--surface);
+    color: var(--text);
+}
+
+/* ::backdrop — затемнение под окном. Браузер создаёт его сам для showModal() */
+.sheet::backdrop {
+    background: rgba(0, 0, 0, 0.45);
+}
+
+.sheet__title {
+    margin: 0 0 16px;
+    font-size: 20px;
+}
+
+.field {
+    display: block;
+    margin-bottom: 16px;
+}
+
+.field__label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 14px;
+    color: var(--text-muted);
+}
+
+.field input,
+.field textarea {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--bg);
+    resize: vertical; /* textarea можно растянуть только по высоте */
+}
+
+/* Обводка поля, когда в нём курсор (для удобства и доступности) */
+.field input:focus,
+.field textarea:focus {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}
+
+/* «Чипы» — кнопки выбора типа тренировки */
+.chips {
+    display: flex;
+    flex-wrap: wrap; /* если не помещаются в строку — переносятся */
+    gap: 8px;
+}
+
+.chip {
+    padding: 8px 16px;
+    border: 2px solid var(--type-color);
+    border-radius: 999px;
+    background: transparent;
+    font-weight: 500;
+}
+
+/* Выбранный чип залит своим цветом.
+   [aria-pressed="true"] — выбор по атрибуту. Этот же атрибут сообщает
+   экранному диктору, что кнопка «нажата». Одно решение — две пользы. */
+.chip[aria-pressed="true"] {
+    background: var(--type-color);
+    color: #fff;
+}
+
+.error {
+    margin: 6px 0 0;
+    color: var(--danger);
+    font-size: 13px;
+}
+
+.sheet__actions {
+    display: flex;
+    gap: 8px;
+}
+
+.btn {
+    flex: 1; /* обе кнопки одинаковой ширины */
+    height: 48px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+    font-weight: 500;
+}
+
+.btn--primary {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--accent-text);
+}
+
+
+/* ===== 10. Компьютер / широкий экран =====
+   @media (min-width: 600px) — правила ниже работают только на экранах шире 600px.
+   Ограничиваем ширину, чтобы приложение выглядело как телефон по центру. */
+@media (min-width: 600px) {
+    .header,
+    .main {
+        max-width: 520px;
+        margin: 0 auto;
+    }
+
+    .fab {
+        left: 50%;
+        right: auto;
+        width: 488px;
+        transform: translateX(-50%); /* сдвиг на половину своей ширины = точно по центру */
+    }
+
+    .fab:active {
+        transform: translateX(-50%) scale(0.97);
+    }
+
+    .sheet {
+        margin: auto; /* на компьютере окно по центру, а не снизу */
+        border-radius: 20px;
+    }
+}

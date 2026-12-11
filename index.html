@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<!--
+  index.html — «скелет» приложения.
+
+  Здесь только СТРУКТУРА страницы: какие блоки есть и в каком порядке.
+  - Как это выглядит (цвета, размеры, отступы) → style.css
+  - Как это работает (клики, сохранение, календарь) → app.js
+
+  Такое разделение — стандартная практика: каждый файл отвечает за одно,
+  и когда что-то сломалось, сразу понятно, где искать.
+-->
+<html lang="ru">
+<head>
+    <!-- Кодировка UTF-8, чтобы русские буквы отображались правильно -->
+    <meta charset="UTF-8">
+
+    <!--
+      viewport — САМАЯ важная строка для мобильной версии.
+      Без неё телефон покажет страницу как на компьютере, только мелко,
+      и придётся увеличивать пальцами.
+      width=device-width — ширина страницы = ширина экрана телефона.
+    -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+
+    <title>Мои тренировки</title>
+
+    <!-- Цвет верхней панели браузера/телефона, когда приложение открыто -->
+    <meta name="theme-color" content="#1c2618">
+
+    <!--
+      manifest.json — «паспорт» приложения: название, иконка, цвета.
+      Благодаря ему телефон предлагает «Добавить на главный экран»
+      и открывает приложение без адресной строки, как настоящее.
+    -->
+    <link rel="manifest" href="manifest.json">
+
+    <!-- Иконки: вкладка браузера и главный экран iPhone (iPhone берёт иконку отсюда, а не из manifest) -->
+    <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="icons/icon-192.png">
+
+    <!-- Подключаем стили -->
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <!-- ===== Шапка: название и переключение месяцев ===== -->
+    <header class="header">
+        <h1 class="header__title">Мои тренировки</h1>
+
+        <div class="month-nav">
+            <!--
+              aria-label — подпись для программ экранного доступа (для незрячих).
+              Сама кнопка показывает только стрелку, поэтому словами объясняем, что она делает.
+            -->
+            <button class="icon-btn" id="prevMonth" aria-label="Предыдущий месяц">‹</button>
+            <!-- id="monthTitle" — по этому id JavaScript найдёт элемент и впишет туда «Декабрь 2026» -->
+            <span class="month-nav__title" id="monthTitle"></span>
+            <button class="icon-btn" id="nextMonth" aria-label="Следующий месяц">›</button>
+        </div>
+    </header>
+
+    <main class="main">
+
+        <!-- ===== Календарь ===== -->
+        <section class="card">
+            <!-- Дни недели. Неделя начинается с понедельника, как принято у нас -->
+            <div class="calendar calendar--head">
+                <span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span>Сб</span><span>Вс</span>
+            </div>
+            <!--
+              Сами дни месяца тут НЕ написаны: их рисует JavaScript (функция renderCalendar в app.js),
+              потому что в каждом месяце разное число дней и начинается он с разного дня недели.
+            -->
+            <div class="calendar" id="calendar"></div>
+
+            <!-- Легенда: какой цвет что значит. Тоже заполняется из app.js -->
+            <div class="legend" id="legend"></div>
+        </section>
+
+        <!-- ===== Статистика за месяц ===== -->
+        <section class="stats">
+            <div class="stat">
+                <div class="stat__label">Дней с тренировкой</div>
+                <div class="stat__value" id="statCount">0</div>
+            </div>
+            <div class="stat">
+                <div class="stat__label">Серия дней подряд</div>
+                <div class="stat__value" id="statStreak">0</div>
+            </div>
+            <div class="stat stat--wide">
+                <div class="stat__label">Давно не тренировала</div>
+                <div class="stat__value stat__value--small" id="statNeglected">—</div>
+            </div>
+        </section>
+
+        <!-- ===== Записи выбранного дня ===== -->
+        <section class="card">
+            <h2 class="card__title" id="dayTitle"></h2>
+            <!-- Список тренировок за выбранный день. Заполняется из app.js -->
+            <ul class="entries" id="entries"></ul>
+        </section>
+    </main>
+
+    <!--
+      Большая кнопка «+» внизу экрана — главное действие приложения.
+      Расположена внизу, чтобы до неё легко дотянуться большим пальцем.
+    -->
+    <button class="fab" id="addBtn">+ Тренировка</button>
+
+    <!--
+      ===== Окно добавления тренировки =====
+      <dialog> — встроенный в браузер элемент для всплывающих окон.
+      Браузер сам умеет его показывать/скрывать (showModal/close),
+      затемнять фон и закрывать по кнопке «Назад» на Android.
+    -->
+    <dialog class="sheet" id="addDialog">
+        <!--
+          method="dialog" — при отправке формы страница НЕ перезагружается,
+          а просто закрывается окно. Данные мы сохраняем сами в app.js.
+        -->
+        <form method="dialog" id="addForm">
+            <h2 class="sheet__title">Новая тренировка</h2>
+
+            <label class="field">
+                <span class="field__label">Дата</span>
+                <!-- type="date" — на телефоне откроется удобный встроенный выбор даты -->
+                <input type="date" id="dateInput" required>
+            </label>
+
+            <div class="field">
+                <span class="field__label">Что тренировала (можно несколько)</span>
+                <!-- Кнопки-«чипы» с типами тренировок. Создаются из списка TYPES в app.js -->
+                <div class="chips" id="typeChips"></div>
+                <!-- Сообщение об ошибке, если ничего не выбрано. hidden = скрыто, пока не нужно -->
+                <p class="error" id="typeError" hidden>Выбери хотя бы один тип</p>
+            </div>
+
+            <label class="field">
+                <span class="field__label">Что делала (необязательно)</span>
+                <textarea id="noteInput" rows="3" placeholder="Отжимания 3×15, планка 1 мин"></textarea>
+            </label>
+
+            <div class="sheet__actions">
+                <!--
+                  type="button" — эта кнопка НЕ отправляет форму, просто закрывает окно.
+                  Кнопка с type="submit" отправляет форму, и тогда в app.js срабатывает сохранение.
+                -->
+                <button type="button" class="btn" id="cancelBtn">Отмена</button>
+                <button type="submit" class="btn btn--primary">Сохранить</button>
+            </div>
+        </form>
+    </dialog>
+
+    <!--
+      Скрипт подключаем В КОНЦЕ body: к этому моменту браузер уже создал
+      все элементы выше, и JavaScript сможет их найти по id.
+      Если подключить в <head>, скрипт запустится раньше, чем появятся элементы.
+    -->
+    <script src="app.js"></script>
+</body>
+</html>
