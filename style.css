@@ -301,13 +301,30 @@ button {
     word-break: break-word;
 }
 
+/* Кнопки «Изменить» и «Удалить» справа от записи — друг под другом */
+.entry__actions {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+    flex-shrink: 0; /* кнопки не сжимаются, даже если заметка длинная */
+}
+
+/* Общий вид обеих кнопок: просто текст, без рамки и фона */
+.entry__edit,
 .entry__delete {
     border: none;
     background: none;
-    color: var(--danger);
     font-size: 14px;
-    padding: 4px;
-    flex-shrink: 0; /* кнопка не сжимается, даже если заметка длинная */
+    padding: 4px; /* небольшой отступ, чтобы по кнопке было легче попасть пальцем */
+}
+
+.entry__edit {
+    color: var(--accent);
+}
+
+.entry__delete {
+    color: var(--danger);
 }
 
 .entries__empty {

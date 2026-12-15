@@ -457,13 +457,28 @@ function renderDayEntries() {
             content.appendChild(note);
         }
 
+        // Блок с кнопками справа от записи
+        const actions = document.createElement('div');
+        actions.className = 'entry__actions';
+
+        /*
+          Кнопка «Изменить» открывает то же окно, что и «+ Тренировка»,
+          но передаёт туда эту запись (workout), чтобы заполнить поля её данными.
+        */
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button';
+        editBtn.className = 'entry__edit';
+        editBtn.textContent = 'Изменить';
+        editBtn.addEventListener('click', () => openDialog(workout));
+
         const deleteBtn = document.createElement('button');
         deleteBtn.type = 'button';
         deleteBtn.className = 'entry__delete';
         deleteBtn.textContent = 'Удалить';
         deleteBtn.addEventListener('click', () => deleteWorkout(workout.id));
 
-        li.append(content, deleteBtn);
+        actions.append(editBtn, deleteBtn);
+        li.append(content, actions);
         entriesEl.appendChild(li);
     }
 }
@@ -480,8 +495,18 @@ const noteInput = document.getElementById('noteInput');
 const typeChipsEl = document.getElementById('typeChips');
 const typeErrorEl = document.getElementById('typeError');
 
+const dialogTitleEl = document.getElementById('dialogTitle');
+
 /* Какие типы сейчас выбраны в форме */
 let chosenTypes = new Set();
+
+/*
+  Какую запись сейчас редактируем.
+  null — значит «ничего не редактируем», окно открыто для НОВОЙ тренировки.
+  Строка с id (например '1733650000000-k3j9') — значит меняем существующую запись с этим id.
+  По этой переменной handleSubmit понимает, что делать при сохранении: создать или обновить.
+*/
+let editingId = null;
 
 /* Создаём кнопки-чипы для каждого типа (один раз при запуске) */
 function renderTypeChips() {
@@ -509,17 +534,46 @@ function renderTypeChips() {
     }
 }
 
-function openAddDialog() {
-    // Сбрасываем форму: пустая заметка, ничего не выбрано
-    chosenTypes = new Set();
-    noteInput.value = '';
+/*
+  Открыть окно тренировки.
+
+  workout — необязательный параметр:
+    openDialog()         → окно для новой тренировки, поля пустые;
+    openDialog(workout)  → окно для редактирования, поля заполнены данными этой записи.
+
+  Если функцию вызвали без параметра, внутри workout будет undefined,
+  и проверка if (workout) не пройдёт — так мы и различаем два режима.
+*/
+function openDialog(workout) {
     typeErrorEl.hidden = true;
-    for (const chip of typeChipsEl.children) {
-        chip.setAttribute('aria-pressed', 'false');
+
+    if (workout) {
+        // --- Режим редактирования: переносим данные записи в поля формы ---
+        editingId = workout.id;
+        dialogTitleEl.textContent = 'Изменить тренировку';
+        dateInput.value = workout.date;
+        noteInput.value = workout.note;
+        /*
+          new Set(workout.types) — делаем НОВЫЙ набор-копию из массива записи.
+          Почему не используем workout.types напрямую? Если бы мы меняли его, пока ты нажимаешь
+          на чипы, запись поменялась бы сразу, даже если потом нажать «Отмена».
+          С копией запись меняется только при «Сохранить».
+        */
+        chosenTypes = new Set(workout.types);
+    } else {
+        // --- Режим новой тренировки: пустая форма ---
+        editingId = null;
+        dialogTitleEl.textContent = 'Новая тренировка';
+        // Дата по умолчанию — тот день, что выбран в календаре (обычно сегодня)
+        dateInput.value = selectedDate;
+        noteInput.value = '';
+        chosenTypes = new Set();
     }
 
-    // Дата по умолчанию — тот день, что выбран в календаре (обычно сегодня)
-    dateInput.value = selectedDate;
+    // Подсвечиваем чипы тех типов, что выбраны (в новой тренировке — ни одного)
+    for (const chip of typeChipsEl.children) {
+        chip.setAttribute('aria-pressed', String(chosenTypes.has(chip.dataset.typeId)));
+    }
 
     // showModal() — показать окно поверх страницы с затемнением фона
     addDialog.showModal();
@@ -539,27 +593,58 @@ function handleSubmit(event) {
         return;
     }
 
-    const newWorkout = {
-        /*
-          Уникальный id: текущее время в миллисекундах + несколько случайных символов.
-          Случайная часть нужна на случай, если две записи создадутся в одну и ту же миллисекунду.
-          (Есть готовая функция crypto.randomUUID(), но она работает только на https,
-          а при проверке на телефоне по Wi-Fi у нас http — поэтому делаем сами.)
-        */
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    /*
+      Данные из формы. Они одинаковые и для новой записи, и для изменённой,
+      поэтому собираем их один раз, а ниже решаем, что с ними делать.
+    */
+    const formData = {
         date: dateInput.value,
         // Берём выбранные типы в том же порядке, что и в TYPES (а не в порядке нажатия), — так аккуратнее
         types: TYPES.map((t) => t.id).filter((id) => chosenTypes.has(id)),
         note: noteInput.value.trim(), // trim() убирает пробелы и пустые строки по краям
-        createdAt: Date.now(),
     };
 
-    workouts.push(newWorkout); // добавляем в массив
-    saveWorkouts();            // сохраняем в память телефона
+    if (editingId) {
+        // --- Редактирование: находим запись по id и заменяем её поля ---
+        const workout = workouts.find((w) => w.id === editingId);
+        /*
+          Object.assign(куда, откуда) — копирует поля из formData в найденную запись.
+          То же самое, что написать вручную:
+              workout.date = formData.date;
+              workout.types = formData.types;
+              workout.note = formData.note;
+          id и createdAt не трогаем: это всё та же запись, просто с новыми данными.
+        */
+        Object.assign(workout, formData);
+        workout.updatedAt = Date.now(); // запоминаем, когда меняли, — пригодится на будущее
+    } else {
+        // --- Новая тренировка: создаём запись и добавляем в список ---
+        workouts.push({
+            /*
+              Уникальный id: текущее время в миллисекундах + несколько случайных символов.
+              Случайная часть нужна на случай, если две записи создадутся в одну и ту же миллисекунду.
+              (Есть готовая функция crypto.randomUUID(), но она работает только на https,
+              а при проверке на телефоне по Wi-Fi у нас http — поэтому делаем сами.)
+            */
+            id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            /*
+              ...formData — «разложить» сюда все поля из formData (date, types, note).
+              Три точки называются spread (оператор расширения).
+            */
+            ...formData,
+            createdAt: Date.now(),
+        });
+    }
 
-    // Переходим к дню новой тренировки, чтобы сразу её увидеть (даже если дата в другом месяце)
-    selectedDate = newWorkout.date;
-    const date = fromDateKey(newWorkout.date);
+    saveWorkouts(); // сохраняем в память телефона
+
+    /*
+      Переходим к дню этой тренировки, чтобы сразу её увидеть.
+      Это важно и при редактировании: если ты поменяла дату на другую (даже в другом месяце),
+      календарь перепрыгнет туда, и будет видно, что запись переехала.
+    */
+    selectedDate = formData.date;
+    const date = fromDateKey(formData.date);
     viewYear = date.getFullYear();
     viewMonth = date.getMonth();
 
@@ -584,7 +669,14 @@ function deleteWorkout(id) {
    addEventListener('click', функция) — «когда на элемент нажмут, вызови эту функцию».
    ===================================================================== */
 
-document.getElementById('addBtn').addEventListener('click', openAddDialog);
+/*
+  Почему () => openDialog(), а не просто openDialog?
+  При клике браузер вызывает функцию и передаёт ей объект события (event).
+  Если написать .addEventListener('click', openDialog), то событие попадёт в параметр workout,
+  и функция решит, что это запись для редактирования. Стрелочная функция
+  вызывает openDialog() без параметров — значит, точно «новая тренировка».
+*/
+document.getElementById('addBtn').addEventListener('click', () => openDialog());
 document.getElementById('cancelBtn').addEventListener('click', () => addDialog.close());
 addForm.addEventListener('submit', handleSubmit);
 
