@@ -26,23 +26,45 @@
 /*
   Типы тренировок. Хочешь добавить новый (например, «Растяжка»)?
   Просто допиши строку в этот список, больше ничего менять не нужно:
-  кнопка в форме, точка в календаре и легенда появятся сами.
+  кнопка в форме, значок в календаре и легенда появятся сами.
 
   id    — короткое имя латиницей. Оно сохраняется в данных, поэтому
           после того как начнёшь записывать тренировки, id лучше не менять.
   name  — то, что видно на экране; можно менять когда угодно.
-  color — цвет точки и плашки.
+  icon  — значок (эмодзи), который показывается в календаре. Можно менять когда угодно.
+  color — цвет плашки с названием и рамки кнопки в форме.
+
+  Почему эмодзи, а не картинки? Эмодзи — это обычные символы, как буквы:
+  их не нужно рисовать, скачивать и подключать, они работают без интернета
+  и есть на любом телефоне. Чтобы поменять значок, просто вставь другой эмодзи
+  (на компьютере в Linux их можно взять, например, с сайта emojipedia.org).
+  Выглядеть они будут немного по-разному на разных телефонах — у каждого производителя свой рисунок.
+
+  Значки сгруппированы по смыслу:
+    силовые — части тела (💪 руки, 🦵 ноги, 🔥 пресс «горит»),
+    аэробные — бег 🏃‍♀️,
+    пилатес — поза 🧘‍♀️.
 
   const — переменная, которую нельзя перезаписать целиком.
   Используем const везде, где значение не должно меняться: это защита от случайных ошибок.
 */
 const TYPES = [
-    { id: 'upper',  name: 'Верх',   color: '#7b6ce0' },
-    { id: 'lower',  name: 'Низ',    color: '#2b8fd6' }, // был зелёный — сливался с новым зелёным оформлением, стал синим
-    { id: 'abs',    name: 'Пресс',  color: '#d8662f' },
-    { id: 'cardio', name: 'Кардио', color: '#d4537e' },
-    { id: 'pilates', name: 'Пилатес', color: '#d8662f' },
+    // --- Силовые ---
+    { id: 'upper',  name: 'Верх',   icon: '💪', color: '#7b6ce0' },
+    { id: 'lower',  name: 'Низ',    icon: '🦵', color: '#2b8fd6' }, // был зелёный — сливался с новым зелёным оформлением, стал синим
+    { id: 'abs',    name: 'Пресс',  icon: '🔥', color: '#d8662f' },
+    // --- Аэробные ---
+    { id: 'cardio', name: 'Кардио', icon: '🏃‍♀️', color: '#d4537e' },
+    // --- Пилатес ---
+    { id: 'pilates', name: 'Пилатес', icon: '🧘‍♀️', color: '#c9a227' }, // был оранжевый, как «Пресс», — стал жёлтым, чтобы различались
 ];
+
+/*
+  Сколько значков максимум помещается в одну клетку календаря.
+  Клетка на телефоне маленькая (около 45 пикселей), поэтому больше трёх не влезет.
+  Если тренировок в день больше — покажем первые два значка и «+N» (сколько ещё).
+*/
+const MAX_ICONS_IN_DAY = 3;
 
 /*
   Ключ, под которым данные лежат в памяти браузера.
@@ -201,7 +223,7 @@ function render() {
   Например: { '2026-12-08': Set{'upper','abs'}, '2026-12-09': Set{'lower'} }
 
   Set — это набор без повторов. Если в один день две записи с «Верхом»,
-  точка «Верх» всё равно должна быть одна — Set сам уберёт дубль.
+  значок «Верх» всё равно должен быть один — Set сам уберёт дубль.
 */
 function groupByDate() {
     const byDate = {};
@@ -263,22 +285,42 @@ function renderCalendar() {
         number.textContent = day;
         cell.appendChild(number);
 
-        // Цветные точки. Идём по TYPES (а не по Set), чтобы порядок точек всегда был одинаковым.
-        const dots = document.createElement('span');
-        dots.className = 'day__dots';
-        for (const type of TYPES) {
-            if (typesThatDay && typesThatDay.has(type.id)) {
-                const dot = document.createElement('span');
-                dot.className = 'dot';
-                // Передаём цвет в CSS-переменную --type-color (см. .dot в style.css)
-                dot.style.setProperty('--type-color', type.color);
-                dots.appendChild(dot);
-            }
+        /*
+          Значки тренировок под числом.
+          Идём по TYPES (а не по Set), чтобы порядок значков всегда был одинаковым:
+          сначала силовые, потом кардио, потом пилатес — как в списке TYPES.
+        */
+        const typesToShow = TYPES.filter((type) => typesThatDay && typesThatDay.has(type.id));
+
+        const icons = document.createElement('span');
+        icons.className = 'day__icons';
+        // aria-hidden — диктору эти значки читать не нужно: названия тренировок уже есть в aria-label ниже
+        icons.setAttribute('aria-hidden', 'true');
+
+        /*
+          Если значков больше, чем помещается, показываем на один меньше,
+          а на освободившееся место ставим «+N». Например, 4 тренировки при лимите 3:
+          два значка и «+2».
+        */
+        const tooMany = typesToShow.length > MAX_ICONS_IN_DAY;
+        const visible = tooMany ? typesToShow.slice(0, MAX_ICONS_IN_DAY - 1) : typesToShow;
+
+        for (const type of visible) {
+            const icon = document.createElement('span');
+            icon.className = 'day__icon';
+            icon.textContent = type.icon;
+            icons.appendChild(icon);
         }
-        cell.appendChild(dots);
+        if (tooMany) {
+            const more = document.createElement('span');
+            more.className = 'day__more';
+            more.textContent = `+${typesToShow.length - visible.length}`;
+            icons.appendChild(more);
+        }
+        cell.appendChild(icons);
 
         // Подпись для экранного диктора: «8 декабря, Верх, Пресс»
-        const typeNames = TYPES.filter((t) => typesThatDay && typesThatDay.has(t.id)).map((t) => t.name);
+        const typeNames = typesToShow.map((t) => t.name);
         cell.setAttribute('aria-label', [formatDayTitle(key), ...typeNames].join(', '));
 
         // При нажатии — выбираем этот день и перерисовываем
@@ -291,17 +333,14 @@ function renderCalendar() {
     }
 }
 
-/* Легенда «● Верх ● Низ ...». Рисуется один раз при запуске, т.к. типы не меняются. */
+/* Легенда «💪 Верх 🦵 Низ ...» — подсказка, какой значок что значит.
+   Рисуется один раз при запуске, т.к. типы не меняются. */
 function renderLegend() {
     for (const type of TYPES) {
         const item = document.createElement('span');
         item.className = 'legend__item';
-
-        const dot = document.createElement('span');
-        dot.className = 'dot';
-        dot.style.setProperty('--type-color', type.color);
-
-        item.append(dot, type.name);
+        // append умеет добавлять сразу и элементы, и обычный текст
+        item.append(type.icon, ' ', type.name);
         legendEl.appendChild(item);
     }
 }
@@ -400,7 +439,7 @@ function renderDayEntries() {
             if (!type) continue; // если тип удалили из TYPES — просто пропускаем
             const tag = document.createElement('span');
             tag.className = 'tag';
-            tag.textContent = type.name;
+            tag.textContent = `${type.icon} ${type.name}`; // «💪 Верх»
             tag.style.setProperty('--type-color', type.color);
             content.appendChild(tag);
         }
@@ -450,7 +489,7 @@ function renderTypeChips() {
         const chip = document.createElement('button');
         chip.type = 'button'; // чтобы нажатие на чип НЕ отправляло форму
         chip.className = 'chip';
-        chip.textContent = type.name;
+        chip.textContent = `${type.icon} ${type.name}`; // значок на кнопке — тот же, что потом будет в календаре
         chip.dataset.typeId = type.id; // data-type-id="upper" — запоминаем, какой это тип
         chip.style.setProperty('--type-color', type.color);
         chip.setAttribute('aria-pressed', 'false');
