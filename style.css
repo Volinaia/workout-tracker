@@ -445,6 +445,82 @@ button {
     color: #fff;
 }
 
+/* ----- Строки упражнений в форме ----- */
+.exercises {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+/*
+  Одна строка: [Название] [Подх.] × [Повт.] [✕]
+  grid-template-columns задаёт ширину каждой колонки:
+    1fr   — название занимает всё оставшееся место;
+    52px  — узкие поля для чисел (там максимум 2–3 цифры);
+    auto  — значок «×» шириной по содержимому;
+    36px  — кнопка удаления строки.
+*/
+.exercise-row {
+    display: grid;
+    grid-template-columns: 1fr 52px auto 52px 36px;
+    align-items: center;
+    gap: 6px;
+}
+
+/* Поля с числами: текст по центру и чуть меньше отступы, чтобы цифры поместились */
+.exercise-row input[type="number"] {
+    padding: 10px 4px;
+    text-align: center;
+    /* Убираем стрелочки «вверх/вниз» у числового поля — на телефоне они только мешают */
+    appearance: textfield;
+    -moz-appearance: textfield;
+}
+
+.exercise-row input[type="number"]::-webkit-inner-spin-button,
+.exercise-row input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+.exercise-row__times {
+    color: var(--text-muted);
+}
+
+.exercise-row__remove {
+    height: 36px;
+    border: none;
+    border-radius: 8px;
+    background: none;
+    color: var(--text-muted);
+    font-size: 18px;
+}
+
+/* Кнопка «+ Добавить упражнение» — пунктирная рамка: «сюда можно добавить ещё» */
+.add-exercise {
+    width: 100%;
+    margin-top: 8px;
+    padding: 10px;
+    border: 1px dashed var(--border);
+    border-radius: 10px;
+    background: none;
+    color: var(--accent);
+    font-weight: 500;
+}
+
+/* ----- Упражнения в списке записей за день ----- */
+.entry__exercises {
+    list-style: none;
+    margin: 6px 0 0;
+    padding: 0;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+/* Подходы × повторения — приглушённым цветом, чтобы название читалось первым */
+.entry__sets {
+    color: var(--text-muted);
+}
+
 .error {
     margin: 6px 0 0;
     color: var(--danger);
@@ -472,7 +548,23 @@ button {
 }
 
 
-/* ===== 10. Компьютер / широкий экран =====
+/* ===== 10. Резервная копия ===== */
+.backup__hint {
+    margin: 0 0 12px;
+    color: var(--text-muted);
+    font-size: 13px;
+    line-height: 1.4;
+}
+
+/* Две кнопки в ряд. Класс .btn уже даёт им flex: 1 (одинаковая ширина),
+   поэтому здесь нужно только выстроить их в строку с промежутком. */
+.backup__actions {
+    display: flex;
+    gap: 8px;
+}
+
+
+/* ===== 11. Компьютер / широкий экран =====
    @media (min-width: 600px) — правила ниже работают только на экранах шире 600px.
    Ограничиваем ширину, чтобы приложение выглядело как телефон по центру. */
 @media (min-width: 600px) {

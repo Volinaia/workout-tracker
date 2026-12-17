@@ -99,6 +99,33 @@
             <!-- Список тренировок за выбранный день. Заполняется из app.js -->
             <ul class="entries" id="entries"></ul>
         </section>
+
+        <!--
+          ===== Резервная копия =====
+          Все тренировки хранятся только в памяти браузера на телефоне.
+          Если очистить данные браузера, удалить приложение или сменить телефон, они пропадут.
+          Поэтому даём возможность скачать их в файл и потом загрузить обратно.
+        -->
+        <section class="card">
+            <h2 class="card__title">Резервная копия</h2>
+            <p class="backup__hint">
+                Тренировки хранятся только на этом устройстве. Скачивай копию раз в неделю-две,
+                чтобы ничего не потерять.
+            </p>
+            <div class="backup__actions">
+                <!-- type="button" — это обычные кнопки, а не отправка формы -->
+                <button type="button" class="btn" id="exportBtn">⬇️ Скачать</button>
+                <button type="button" class="btn" id="importBtn">⬆️ Загрузить</button>
+            </div>
+            <!--
+              Поле выбора файла. Оно спрятано (hidden), потому что стандартное поле
+              выглядит некрасиво и по-разному в разных браузерах. Вместо него пользователь
+              жмёт нашу кнопку «Загрузить», а app.js «нажимает» на это поле за неё (importInput.click()).
+
+              accept — какие файлы показывать в окне выбора: только JSON.
+            -->
+            <input type="file" id="importInput" accept=".json,application/json" hidden>
+        </section>
     </main>
 
     <!--
@@ -142,9 +169,27 @@
                 <p class="error" id="typeError" hidden>Выбери хотя бы один тип</p>
             </div>
 
+            <!--
+              Список упражнений: каждая строка — «название · подходы × повторения».
+              Строки здесь НЕ написаны: их создаёт app.js (функция addExerciseRow),
+              потому что их число меняется — сколько упражнений, столько и строк.
+            -->
+            <div class="field">
+                <span class="field__label">Упражнения (необязательно)</span>
+                <div class="exercises" id="exerciseRows"></div>
+                <button type="button" class="add-exercise" id="addExerciseBtn">+ Добавить упражнение</button>
+                <!--
+                  datalist — список подсказок для поля ввода. Когда начинаешь печатать
+                  название, браузер предлагает варианты из этого списка.
+                  app.js заполняет его названиями из твоих прошлых тренировок.
+                  Поле связывается со списком атрибутом list="exerciseNames".
+                -->
+                <datalist id="exerciseNames"></datalist>
+            </div>
+
             <label class="field">
-                <span class="field__label">Что делала (необязательно)</span>
-                <textarea id="noteInput" rows="3" placeholder="Отжимания 3×15, планка 1 мин"></textarea>
+                <span class="field__label">Заметка (необязательно)</span>
+                <textarea id="noteInput" rows="2" placeholder="Самочувствие, планка 1 мин, что запомнилось"></textarea>
             </label>
 
             <div class="sheet__actions">
